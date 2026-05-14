@@ -1,0 +1,19 @@
+# Python environment
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Local Credentials and Configuration
+.env
+.claude/
+CLAUDE.md
+
+# Local Data and Generated Artifacts
+data/*.csv
+data/inbox/*.txt
+data/inbox/*.json
+
+# Logs and OS files
+*.log
+.DS_Store
