@@ -14,10 +14,16 @@ load_dotenv()
 
 # ── Database ──────────────────────────────────────────────────────────────────
 
-_engine = create_engine(
-    f"postgresql+psycopg2://{os.getenv('DB_USER')}:{os.getenv('DB_PASSWORD')}"
-    f"@{os.getenv('DB_HOST')}:{os.getenv('DB_PORT')}/{os.getenv('DB_NAME')}"
-)
+def _make_engine():
+    url = os.getenv("DATABASE_URL", "")
+    # Ensure SQLAlchemy uses the psycopg2 driver
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return create_engine(url, pool_pre_ping=True, connect_args={"sslmode": "require"})
+
+_engine = _make_engine()
 
 # ── Structured extraction schema ──────────────────────────────────────────────
 

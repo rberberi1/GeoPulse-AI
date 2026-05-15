@@ -1,0 +1,22 @@
+Subject: Re: Order #68983 - SLA Violation Notice
+
+From: procurement@auroratech.com
+To: logistics.coordinator@globalfreight.net
+
+We need to discuss what happened with Order #68983. According to our SLA terms (Section 3.2), delivery confirmation was due by EOD Friday. The order shows as CLOSED in your system, but we never received the final documentation from the Caguas facility.
+
+I've been patient about delays in the past, but this one crossed a line. Our warehouse team says they got partial shipment on Tuesday without a manifest. Then nothing. Then suddenly the order status flipped to CLOSED without so much as a notification email.
+
+Per our agreement, you're required to provide:
+- Itemized delivery proof within 24 hours of closure
+- Photographic confirmation from Caguas (especially the 47 units of PN-2847)
+- Your explanation for the 3-day gap between receipt and system closure
+
+This isn't the first time this has happened. I need to know if we should be considering alternative carriers for Q2, or if you can actually commit to honoring the SLA going forward.
+
+Can you get back to me by end of business today? I have a meeting with my director tomorrow and I'd rather not report another compliance failure.
+
+Thanks,
+Marcus Chen
+Senior Procurement Specialist
+Aurora Tech Solutions

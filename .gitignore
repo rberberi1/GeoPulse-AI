@@ -8,10 +8,10 @@ __pycache__/
 .env
 .claude/
 CLAUDE.md
+.streamlit/secrets.toml
 
 # Local Data and Generated Artifacts
 data/*.csv
-data/inbox/*.txt
 data/inbox/*.json
 
 # Logs and OS files

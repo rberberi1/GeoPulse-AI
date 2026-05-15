@@ -8,10 +8,15 @@ from langchain_core.messages import SystemMessage, HumanMessage
 
 load_dotenv()
 
-DATABASE_URL = (
-    f"postgresql+psycopg2://{os.getenv('DB_USER')}:{os.getenv('DB_PASSWORD')}"
-    f"@{os.getenv('DB_HOST')}:{os.getenv('DB_PORT')}/{os.getenv('DB_NAME')}"
-)
+def _db_url() -> str:
+    url = os.getenv("DATABASE_URL", "")
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+psycopg2://", 1)
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return url
+
+DATABASE_URL = _db_url()
 
 INBOX_DIR = Path(__file__).parent.parent / "data" / "inbox"
 INBOX_DIR.mkdir(parents=True, exist_ok=True)

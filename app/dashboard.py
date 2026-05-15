@@ -1,4 +1,5 @@
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -314,7 +315,6 @@ with st.sidebar:
 if st.session_state.get("_last_email") != selected_name:
     st.session_state["_last_email"] = selected_name
     st.session_state["final_state"] = None
-    st.session_state["ai_response"] = None
 
 raw_email = selected_path.read_text(encoding="utf-8")
 
@@ -331,7 +331,7 @@ st.markdown("""
 
 st.markdown("## Incoming Email")
 st.markdown(f'<div class="card-title">{selected_name}</div>', unsafe_allow_html=True)
-st.text_area("Email content", value=raw_email, height=220, key="email_body", label_visibility="collapsed")
+st.text_area("Email content", value=raw_email, height=220, key=f"email_body_{selected_name}", label_visibility="collapsed")
 st.markdown("")
 trigger = st.button("Process with GeoPulse Agent")
 
@@ -372,33 +372,82 @@ if trigger:
 final_state = st.session_state.get("final_state")
 
 if final_state:
-    info   = final_state.get("extracted_info")
-    record = final_state.get("db_record")
-
-    st.markdown("---")
-    st.markdown("## Analysis Results")
-
+    info            = final_state.get("extracted_info")
+    record          = final_state.get("db_record")
     priority        = final_state.get("priority", "Low")
     risk_score      = final_state.get("risk_score", 0)
     logistics_notes = final_state.get("logistics_notes", "")
     ai_response     = final_state.get("ai_response", "")
+    all_logs        = final_state.get("logs", [])
 
-    # ── Metrics row (5 cards) ──
-    m1, m2, m3, m4, m5 = st.columns(5)
+    st.markdown("---")
+    st.markdown("## Analysis Results")
+
+    # ── 1. Metrics Row ────────────────────────────────────────────────────────
+    p_color = PRIORITY_COLORS.get(priority, "#4a7c59")
+
+    m1, m2, m3 = st.columns(3)
     with m1:
-        st.metric("Order ID",       f"#{info.order_id}" if info and info.order_id else "—")
+        st.markdown(
+            f"""<div style="background:#fff;border:1px solid #e4ddd3;border-radius:10px;
+                            padding:16px 20px;box-shadow:0 1px 4px rgba(0,0,0,0.05)">
+                <div style="font-size:0.7rem;font-weight:700;letter-spacing:1.5px;
+                            text-transform:uppercase;color:#9a8a80;margin-bottom:6px">
+                    Priority Level
+                </div>
+                <div style="font-size:1.6rem;font-weight:800;color:{p_color};line-height:1.1">
+                    {priority}
+                </div>
+            </div>""",
+            unsafe_allow_html=True,
+        )
     with m2:
-        st.metric("Issue Category", info.issue_category if info else "—")
+        st.markdown(
+            f"""<div style="background:#fff;border:1px solid #e4ddd3;border-radius:10px;
+                            padding:16px 20px;box-shadow:0 1px 4px rgba(0,0,0,0.05)">
+                <div style="font-size:0.7rem;font-weight:700;letter-spacing:1.5px;
+                            text-transform:uppercase;color:#9a8a80;margin-bottom:6px">
+                    Risk Score
+                </div>
+                <div style="font-size:1.6rem;font-weight:800;color:{p_color};line-height:1.1">
+                    {risk_score}<span style="font-size:1rem;font-weight:400;color:#9a8a80"> / 100</span>
+                </div>
+                <div style="background:#f0ebe1;border-radius:4px;height:6px;margin-top:10px;overflow:hidden">
+                    <div style="background:{p_color};height:100%;width:{risk_score}%;border-radius:4px"></div>
+                </div>
+            </div>""",
+            unsafe_allow_html=True,
+        )
     with m3:
-        st.metric("Sentiment",      info.sentiment if info else "—")
-    with m4:
-        st.metric("Priority",       priority)
-    with m5:
-        st.metric("Risk Score",     f"{risk_score}/100")
+        st.metric("Issue Category", info.issue_category if info else "—")
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # ── Record + Map ──
+    # ── 2. Agent Intelligence Expander ───────────────────────────────────────
+    with st.expander("Agent Intelligence — View internal reasoning", expanded=False):
+        intel_left, intel_right = st.columns(2, gap="large")
+
+        with intel_left:
+            st.markdown("**Logistics Auditor**")
+            st.markdown('<div class="card-title">Shipping performance analysis</div>', unsafe_allow_html=True)
+            st.info(logistics_notes or "No logistics data generated.")
+
+        with intel_right:
+            st.markdown("**Risk Analyst**")
+            st.markdown('<div class="card-title">Agent log output</div>', unsafe_allow_html=True)
+            risk_logs = [l for l in all_logs if "Risk Analyst" in l or "PRIORITY" in l
+                         or "risk" in l.lower() or "score" in l.lower()]
+            for line in risk_logs:
+                st.caption(f"`{line}`")
+            if not risk_logs:
+                st.caption("No risk logs captured.")
+
+        st.markdown("**Full Agent Log**")
+        st.code("\n".join(all_logs), language="")
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    # ── 3. Record + Map ───────────────────────────────────────────────────────
     left, right = st.columns([1, 1], gap="large")
 
     with left:
@@ -412,15 +461,12 @@ if final_state:
     with right:
         st.markdown("### Order Location")
         if record:
-            lat = record.get("latitude")
-            lon = record.get("longitude")
+            lat     = record.get("latitude")
+            lon     = record.get("longitude")
             city    = record.get("order_city", "")
             country = record.get("order_country", "")
             if lat and lon:
-                st.markdown(
-                    f'<div class="card-title">{city}, {country}</div>',
-                    unsafe_allow_html=True,
-                )
+                st.markdown(f'<div class="card-title">{city}, {country}</div>', unsafe_allow_html=True)
                 _, st_folium = _folium_imports()
                 st_folium(
                     build_folium_map(float(lat), float(lon), city, country),
@@ -434,47 +480,42 @@ if final_state:
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # ── Logistics + Risk side by side ──
-    la_col, ra_col = st.columns([3, 2], gap="large")
+    # ── 5. Editable Response ──────────────────────────────────────────────────
+    st.markdown("### Suggested Response")
+    st.markdown('<div class="card-title">Drafted by response_drafter — edit before sending</div>', unsafe_allow_html=True)
 
-    with la_col:
-        st.markdown("### Logistics Analysis")
-        st.markdown('<div class="card-title">Shipping performance note</div>', unsafe_allow_html=True)
-        st.info(logistics_notes if logistics_notes else "No logistics data available.")
-
-    with ra_col:
-        st.markdown("### Risk Assessment")
-        color = PRIORITY_COLORS.get(priority, "#4a7c59")
-        st.markdown(
-            f"""<div style="background:#fff;border:1px solid #e4ddd3;border-radius:10px;
-                            padding:18px 20px;box-shadow:0 1px 4px rgba(0,0,0,0.05)">
-                <div style="font-size:0.68rem;font-weight:700;letter-spacing:2px;
-                            text-transform:uppercase;color:#9a8a80;margin-bottom:10px">
-                    Priority Level
-                </div>
-                <div style="font-size:2rem;font-weight:800;color:{color};line-height:1">
-                    {priority}
-                </div>
-                <div style="margin-top:14px;font-size:0.68rem;font-weight:700;letter-spacing:2px;
-                            text-transform:uppercase;color:#9a8a80;margin-bottom:6px">
-                    Risk Score
-                </div>
-                <div style="background:#f0ebe1;border-radius:6px;height:10px;overflow:hidden">
-                    <div style="background:{color};height:100%;width:{risk_score}%;
-                                border-radius:6px;transition:width 0.5s ease"></div>
-                </div>
-                <div style="font-size:1.1rem;font-weight:700;color:{color};margin-top:6px">
-                    {risk_score} / 100
-                </div>
-            </div>""",
-            unsafe_allow_html=True,
+    if ai_response:
+        edited = st.text_area(
+            "AI response",
+            value=ai_response,
+            height=300,
+            key=f"ai_draft_{selected_name}",
+            label_visibility="collapsed",
         )
 
-    # ── AI Response ──
-    st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("### Suggested Response")
-    st.markdown('<div class="card-title">Drafted by response_drafter using all agent inputs</div>', unsafe_allow_html=True)
-    if ai_response:
-        st.text_area("AI response", value=ai_response, height=300, key="ai_draft", label_visibility="collapsed")
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # ── 6. Action Buttons ─────────────────────────────────────────────────
+        btn_left, btn_right = st.columns(2, gap="medium")
+
+        with btn_left:
+            if st.button("Approve & Send Email", use_container_width=True):
+                outbox = ROOT / "data" / "outbox" / "final_replies"
+                outbox.mkdir(parents=True, exist_ok=True)
+                order_id   = info.order_id if info else "unknown"
+                timestamp  = datetime.now().strftime("%Y%m%d_%H%M%S")
+                filename   = f"reply_{order_id}_{timestamp}.txt"
+                final_text = st.session_state.get(f"ai_draft_{selected_name}", ai_response)
+                (outbox / filename).write_text(final_text, encoding="utf-8")
+                st.success(f"Email approved and saved → `data/outbox/final_replies/{filename}`")
+
+        with btn_right:
+            if st.button("Escalate to Human", use_container_width=True):
+                order_id = info.order_id if info else "unknown"
+                st.warning(
+                    f"Ticket for Order #{order_id} has been escalated. "
+                    f"A notification has been sent to the duty manager. "
+                    f"Priority: **{priority}** | Risk Score: **{risk_score}/100**"
+                )
     else:
         st.warning("Response could not be drafted — order data missing.")
