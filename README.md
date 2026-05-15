@@ -1,41 +1,92 @@
 # GeoPulse AI
 
-A supply chain intelligence platform that reads customer and supplier emails, cross-references them against a live order database, and uses a team of AI agents to assess risk, audit logistics, and draft professional replies — all visualised in a real-time dashboard.
+A supply chain intelligence platform that reads customer and supplier emails, cross-references them against a live order database, and uses a team of AI agents to assess risk, audit logistics, and draft professional replies — all visualised in a real-time Streamlit dashboard.
+
+---
+
+## Agent Architecture
+
+```mermaid
+flowchart TD
+    INPUT(["📧  Incoming Email"]):::io
+    INPUT --> CLERK
+
+    CLERK["🗂️  Intake Clerk
+    ─────────────────────
+    Extracts order ID
+    Issue category · Sentiment"]:::agent
+
+    CLERK --> DB
+
+    DB["🗄️  DB Validator
+    ─────────────────────
+    Looks up the order
+    in PostgreSQL"]:::agent
+
+    DB --> PARALLEL
+
+    subgraph PARALLEL ["⚡  Parallel Execution"]
+        direction LR
+        LOG["🚚  Logistics Auditor
+        ─────────────────────
+        Shipping mode & route
+        Delay vs schedule
+        Generates tech note"]:::logistics
+
+        RISK["⚠️  Risk Analyst
+        ─────────────────────
+        Scores risk 0 – 100
+        Sets priority level
+        Low · Medium · High"]:::risk
+    end
+
+    DB --> LOG
+    DB --> RISK
+
+    LOG --> DRAFTER
+    RISK --> DRAFTER
+
+    DRAFTER["✍️  Response Drafter
+    ─────────────────────
+    Combines all agent outputs
+    Writes professional reply
+    Tone-matched to priority"]:::drafter
+
+    DRAFTER --> OUTPUT
+
+    OUTPUT(["📬  AI Response
+    Risk Score · Priority · Order Record"]):::io
+
+    classDef io        fill:#1a1a2e,stroke:#4a7c59,stroke-width:2px,color:#ffffff,rx:20
+    classDef agent     fill:#ffffff,stroke:#c8bfb5,stroke-width:1.5px,color:#2c2420
+    classDef logistics fill:#dbeeff,stroke:#3a8fbf,stroke-width:2px,color:#1a3a5c
+    classDef risk      fill:#fff0db,stroke:#d4851a,stroke-width:2px,color:#5c3500
+    classDef drafter   fill:#e6f4eb,stroke:#4a7c59,stroke-width:2px,color:#1a3d28
+```
+
+> **Intake Clerk** and **DB Validator** run sequentially first. Then **Logistics Auditor** and **Risk Analyst** execute in parallel. LangGraph fans their outputs back in before the **Response Drafter** fires.
 
 ---
 
 ## What It Does
 
-1. **Ingests** a 180k-row supply chain dataset into a PostgreSQL database.
-2. **Generates** a synthetic email inbox of realistic customer/supplier complaints using an LLM.
-3. **Processes** each email through a multi-agent LangGraph pipeline that runs in parallel.
-4. **Displays** the full analysis — risk score, logistics notes, order map, and a drafted reply — in a Streamlit dashboard.
+1. **Ingests** a 180,519-row supply chain dataset into PostgreSQL (Neon Cloud).
+2. **Generates** a synthetic email inbox of realistic customer/supplier complaints using Claude.
+3. **Processes** each email through a parallel multi-agent LangGraph pipeline.
+4. **Displays** the full analysis — risk score, logistics notes, order map, and a drafted reply — in a live Streamlit dashboard.
 
 ---
 
-## How the Agent Pipeline Works
+## Tech Stack
 
-```
-Email Input
-    │
-    ▼
-[Intake Clerk]        → Extracts order ID, issue category, sentiment
-    │
-    ▼
-[DB Validator]        → Looks up the order in PostgreSQL
-    │
-    ├──────────────────────────────┐
-    ▼                              ▼
-[Logistics Auditor]         [Risk Analyst]          ← run in PARALLEL
-Analyses shipping delay     Scores churn/refund risk
-sets logistics_notes        sets priority + risk_score
-    │                              │
-    └──────────────┬───────────────┘
-                   ▼
-         [Response Drafter]   → Writes the final customer reply
-```
-
-All agents share a single state object. The two middle agents run concurrently and their outputs are merged before the response is drafted.
+| Layer | Technology |
+|---|---|
+| Dashboard | Streamlit, streamlit-folium, streamlit-aggrid |
+| Agent Framework | LangGraph, LangChain |
+| LLM | Anthropic Claude Haiku |
+| Database | PostgreSQL via Neon Cloud + SQLAlchemy |
+| Data Processing | pandas, psycopg2-binary |
+| Map | Folium (CartoDB Positron) |
 
 ---
 
@@ -49,55 +100,57 @@ GeoPulse AI/
 │   └── orchestrator.py       # LangGraph multi-agent graph
 ├── scripts/
 │   ├── ingest_data.py        # Load CSV → PostgreSQL
-│   └── generate_emails.py    # Generate synthetic inbox with LLM
+│   ├── generate_emails.py    # Generate synthetic inbox with LLM
+│   └── cloud_migrate.py      # Migrate local DB → Neon Cloud
 ├── data/
-│   ├── DataCoSupplyChainDataset.csv
-│   ├── inbox/                # Generated .txt emails
+│   ├── inbox/                # Synthetic .txt emails
 │   └── outbox/final_replies/ # Approved replies saved here
-├── .env                      # DB + API credentials
-├── docker-compose.yml        # PostgreSQL container
+├── .env.example              # Environment variable template
+├── docker-compose.yml        # Local PostgreSQL container
 └── requirements.txt
 ```
 
 ---
 
-## Tech Stack
+## Streamlit Cloud Deployment
 
-| Layer | Technology |
-|---|---|
-| Dashboard | Streamlit, streamlit-folium, streamlit-aggrid |
-| Agent Framework | LangGraph, LangChain |
-| LLM | Anthropic Claude (Haiku) |
-| Database | PostgreSQL 15 (Docker) + SQLAlchemy |
-| Data | pandas, psycopg2 |
-| Map | Folium (CartoDB Positron tiles) |
+The app is deployable directly to [Streamlit Cloud](https://streamlit.io/cloud).
+
+**Main file:** `app/dashboard.py`
+
+**Required secrets (paste in app Settings → Secrets):**
+
+```toml
+DATABASE_URL = "postgresql://..."
+ANTHROPIC_API_KEY = "sk-ant-..."
+```
 
 ---
 
-## Setup & Installation
+## Local Setup
 
-### 1. Prerequisites
+### Prerequisites
 
 - Python 3.11+
-- Docker Desktop running
+- Docker Desktop (for local PostgreSQL)
 
-### 2. Clone and create virtual environment
+### 1. Clone and create virtual environment
 
 ```bash
 python -m venv venv
-venv\Scripts\activate        # Windows
-# source venv/bin/activate   # Mac/Linux
+source venv/Scripts/activate   # Windows
+# source venv/bin/activate      # Mac/Linux
 ```
 
-### 3. Install dependencies
+### 2. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
+### 3. Configure environment
 
-Create a `.env` file in the project root:
+Copy `.env.example` to `.env` and fill in your values:
 
 ```
 DB_USER=admin
@@ -105,72 +158,42 @@ DB_PASSWORD=password123
 DB_NAME=supply_chain
 DB_HOST=localhost
 DB_PORT=5433
-
+DATABASE_URL=postgresql://...   # Neon Cloud URL
 ANTHROPIC_API_KEY=sk-ant-...
-OPENAI_API_KEY=sk-...        # optional, not used by default
 ```
 
-### 5. Start the database
+### 4. Start the database and seed data
 
 ```bash
 docker-compose up -d
-```
-
----
-
-## Running the Project
-
-Run these steps in order the first time. After that, only Step 3 is needed.
-
-### Step 1 — Load the dataset
-
-```bash
 python scripts/ingest_data.py
-```
-
-Reads `data/DataCoSupplyChainDataset.csv` and loads all 180,519 rows into the `orders` table.
-
-### Step 2 — Generate the email inbox
-
-```bash
 python scripts/generate_emails.py
 ```
 
-Picks 10 random orders and uses the LLM to write realistic supplier/customer emails with mixed tones (professional, angry, frustrated, etc.). Saves them to `data/inbox/`.
-
-### Step 3 — Launch the dashboard
+### 5. Launch the dashboard
 
 ```bash
-venv\Scripts\streamlit run app\dashboard.py
+streamlit run app/dashboard.py
 ```
 
-Open `http://localhost:8501` in your browser.
+Open `http://localhost:8501`.
 
 ---
 
 ## Using the Dashboard
 
-1. **Select an email** from the sidebar dropdown.
-2. The email content appears in the main panel.
-3. Click **"Process with GeoPulse Agent"** to run the full pipeline.
-4. Watch the live agent logs as each node completes.
-5. Review the results:
-   - **Priority / Risk Score / Issue Category** — top metrics
-   - **Agent Intelligence** — expand to see the logistics note and risk reasoning
-   - **Order Record** — full database row for the order
-   - **Order Location** — map pin for the delivery address
-   - **Suggested Response** — editable AI-drafted reply
-6. Click **"Approve & Send Email"** to save the reply to `data/outbox/final_replies/`.
-7. Click **"Escalate to Human"** to simulate routing the ticket to a manager.
+1. Select an email from the sidebar.
+2. Click **"Process with GeoPulse Agent"** to run the pipeline.
+3. Watch live agent logs as each node completes.
+4. Review **Priority**, **Risk Score**, **Logistics Notes**, the order record, and the map.
+5. Edit the AI-drafted reply and click **"Approve & Send"** or **"Escalate to Human"**.
 
 ---
 
-## Re-running & Testing
-
-Test the agent pipeline directly (no UI):
+## Running the Agent Without the UI
 
 ```bash
 python agents/orchestrator.py
 ```
 
-Picks a random inbox email, runs the full graph, and prints the state to the terminal.
+Picks a random inbox email, runs the full graph, and prints all agent outputs to the terminal.
